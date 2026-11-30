@@ -2189,11 +2189,17 @@ def _history_path():
 
 
 def _history_start(meta, now):
-    """The current window start, or the 24 h fallback when there is no window."""
+    """The current window start, or the 24 h fallback when there is no window.
+
+    A window whose reset has passed is over: its samples belong to an old
+    cycle, so only samples from after that reset are kept. Without this, a
+    window the provider stopped reporting (Anthropic's Fable week after the
+    promo) stayed in history.json forever.
+    """
     reset = _epoch_from_iso((meta or {}).get("resets_at"))
     duration = _num((meta or {}).get("duration_seconds"))
     if reset is not None and duration is not None and duration > 0:
-        return reset - duration
+        return reset if reset <= now else reset - duration
     return now - _HISTORY_MAX_AGE
 
 
