@@ -3,6 +3,21 @@
 Notable changes to the Provider Usage plugin. Versions follow the tags in this
 repository; the date is the release date.
 
+## 0.4.4 (2026-12-01)
+
+Panel:
+
+- [behaviour] Chart stretches with no readings, such as while the app was
+  closed, and the inferred lead-in from the window start are drawn as a solid
+  line at reduced opacity instead of a faint dashed line (#79). The projection
+  and the alert line stay dashed.
+
+Providers and backend:
+
+- [behaviour] History for a window whose reset has passed is dropped on the
+  next collection or load, so a window the provider stopped reporting no
+  longer stays in `history.json` (#80).
+
 ## 0.4.3 (2026-11-27)
 
 Panel:
