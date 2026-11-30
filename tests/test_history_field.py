@@ -129,16 +129,23 @@ class HistoryStoreTest(unittest.TestCase):
         self.assertEqual(len(API._history[key]), 1)
         self.assertEqual(API._history[key][0][1], 8.0)
 
-    def test_prune_uses_the_current_window_start(self):
+    def test_prune_keeps_only_the_current_window(self):
         now = time.time()
         key = ("zai", "5h")
-        API._history[key] = [[now - 5 * 3600, 1.0], [now - 3600, 2.0]]
-        API._history_meta[key] = {
-            "resets_at": API._iso_from_epoch(now + 3600),
-            "duration_seconds": 18000,
-        }
-        API._prune_history(now)
-        self.assertEqual(API._history[key], [[now - 3600, 2.0]])
+        samples = [[now - 5 * 3600, 1.0], [now - 3600, 2.0]]
+        cases = (
+            ("current window drops samples before its start", now + 3600, [[now - 3600, 2.0]]),
+            ("ended window is removed", now - 1800, None),
+        )
+        for label, reset, expected in cases:
+            with self.subTest(label):
+                API._history[key] = [list(s) for s in samples]
+                API._history_meta[key] = {
+                    "resets_at": API._iso_from_epoch(reset),
+                    "duration_seconds": 18000,
+                }
+                API._prune_history(now)
+                self.assertEqual(API._history.get(key), expected)
 
     def test_downsampling_keeps_the_newest_point(self):
         now = time.time()
