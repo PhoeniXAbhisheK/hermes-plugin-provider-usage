@@ -1543,7 +1543,7 @@ test('chartModel starts the remaining lead-in at the top', async () => {
   assert.equal(remaining.leadIn[1][1], remaining.series[0][1])
 })
 
-test('chartModel and chartElement mark inferred lead-in and gap bridges', async () => {
+test('chartModel and chartElement draw the lead-in and gap bridges as solid, lighter estimates', async () => {
   const { chartModel, expandedPanel } = await loadPlugin()
   const now = Date.parse('2026-11-08T00:00:00Z')
   const duration = 7 * 86400
@@ -1573,12 +1573,13 @@ test('chartModel and chartElement mark inferred lead-in and gap bridges', async 
     { id: 'x', name: 'X', status: 'ok', windows: [{ ...row, history: history }] },
     { mode: 'used', alertAt: {}, barIds: [], choice: {}, tab: undefined }
   )
-  const lead = findNodes(element, n => n.type === 'polyline' && n.props.key === 'leadIn')
-  assert.equal(lead[0].props.strokeDasharray, '3 3')
-  const bridge = findNodes(element, n => n.type === 'polyline' && n.props.key === 'bridge-1')
-  assert.equal(bridge[0].props.strokeDasharray, '3 3')
-  const measured = findNodes(element, n => n.type === 'polyline' && n.props.key === 'history')
-  assert.equal(measured[0].props.strokeDasharray, undefined)
+  const line = key => findNodes(element, n => n.type === 'polyline' && n.props.key === key)[0].props
+  for (const key of ['leadIn', 'bridge-1']) {
+    assert.equal(line(key).strokeDasharray, undefined, key)
+    assert.equal(line(key).opacity, 0.7, key)
+  }
+  assert.equal(line('history').strokeDasharray, undefined)
+  assert.equal(line('history').opacity, undefined)
 })
 
 test('chartModel stops the projection where it reaches 100', async () => {
