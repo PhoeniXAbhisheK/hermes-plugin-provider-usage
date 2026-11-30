@@ -1419,6 +1419,18 @@ function quotaCell(row, ctx) {
   })
 }
 
+/* Stretches with no readings (before the first sample, or while the app was
+ * closed) are estimated: a solid line, lighter than measured history. Dashes
+ * stay for what lies ahead (the projection) and for the alert line. */
+const ESTIMATE_LINE = {
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinejoin: 'round',
+  strokeLinecap: 'round',
+  opacity: 0.7
+}
+
 function chartElement(p, row, model) {
   if (!model) {
     return jsx('div', {
@@ -1474,13 +1486,7 @@ function chartElement(p, row, model) {
         ? jsx('polyline', {
             key: 'leadIn',
             points: pointsText(model.leadIn),
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 2,
-            strokeLinejoin: 'round',
-            strokeLinecap: 'round',
-            strokeDasharray: '3 3',
-            opacity: 0.35
+            ...ESTIMATE_LINE
           })
         : null,
       segments.map((part, index) =>
@@ -1501,13 +1507,7 @@ function chartElement(p, row, model) {
         jsx('polyline', {
           key: 'bridge-' + (index + 1),
           points: pointsText(bridge),
-          fill: 'none',
-          stroke: 'currentColor',
-          strokeWidth: 2,
-          strokeLinejoin: 'round',
-          strokeLinecap: 'round',
-          strokeDasharray: '3 3',
-          opacity: 0.35
+          ...ESTIMATE_LINE
         })
       ),
       segments.some(part => part.length >= 2)
