@@ -97,7 +97,7 @@ jobs:
       - name: Run ESLint
         run: |
           npm ci --prefix tools/lint
-          node tools/lint/node_modules/eslint/bin/eslint.js --config tools/lint/eslint.config.mjs desktop tests/desktop
+          npm run lint --prefix tools/lint
 
 # Not run here: `hermes plugins validate .`. Installing the CLI pulls the whole
 # Hermes runtime (about 120 pinned dependencies), which is too slow and too

@@ -2,7 +2,7 @@
   "name": "provider-usage-lint",
   "private": true,
   "scripts": {
-    "lint": "eslint --config eslint.config.mjs ../../desktop ../../tests/desktop"
+    "lint": "cd ../.. && eslint --config tools/lint/eslint.config.mjs desktop tests/desktop"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -10,6 +10,7 @@
     "globals": "17.13.0"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "minimatch": "11.0.10"
   }
 }
