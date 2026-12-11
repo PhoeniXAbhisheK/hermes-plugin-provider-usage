@@ -30,6 +30,7 @@ Credential sources (read-only):
   to six hours, marked stale. The plan tag comes from Claude Code's local
   ``oauthAccount``, else the daily plan cache, else one profile read per day.
 - Nous: resolved by Hermes' own read-only account-usage helper.
+- ElevenLabs: ``ELEVENLABS_API_KEY`` from the Hermes secret scope, read-only.
 - DeepSeek / Kimi / Z.AI / MiniMax / GitHub Copilot: provider keys from the
   Hermes secret scope (never ``os.environ``), read-only.
 
@@ -42,6 +43,7 @@ Endpoints hit (GET, machine credentials attached):
 - https://api.anthropic.com/api/oauth/profile (only when the local plan is absent, at most once a day)
 - https://portal.nousresearch.com/api/oauth/account (via Hermes' Nous sign-in)
 - https://api.deepseek.com/user/balance
+- https://api.elevenlabs.io/v1/user/subscription
 - https://api.kimi.com/coding/v1/usages, https://api.moonshot.ai/v1/users/me/balance
   (then api.moonshot.cn)
 - https://api.z.ai/api/monitor/usage/quota/limit
@@ -177,6 +179,7 @@ ALLOWED_HOSTS = {
     "openrouter.ai": {"plugin"},
     "api.anthropic.com": {"plugin", "helper"},
     "api.deepseek.com": {"plugin"},
+    "api.elevenlabs.io": {"plugin"},
     "api.kimi.com": {"plugin"},
     "api.moonshot.ai": {"plugin"},
     "api.moonshot.cn": {"plugin"},
@@ -1666,6 +1669,40 @@ def fetch_deepseek():
     return {"id": "deepseek", "status": "ok", "money": money}
 
 
+def fetch_elevenlabs():
+    """ElevenLabs character quota for the current billing period.
+
+    Reads only the subscription summary (``GET /v1/user/subscription``): the
+    characters used and the plan allowance, returned as a CREDITS money row.
+    """
+    key = _secret("ELEVENLABS_API_KEY")
+    if not key:
+        raise _Skip("elevenlabs")
+    try:
+        d = _http_json(
+            "https://api.elevenlabs.io/v1/user/subscription",
+            {"xi-api-key": key, "Accept": "application/json"},
+        )
+    except PermissionError:
+        raise _Skip("elevenlabs")  # 401/403: key rejected, nothing to show
+    used = _num(d.get("character_count"))
+    limit = _num(d.get("character_limit"))
+    if used is None or limit is None or limit <= 0:
+        raise _ProviderError("ElevenLabs returned no character quota", secret=key)
+    used = round(used)
+    limit = round(limit)
+    reset = _num(d.get("next_character_count_reset_unix"))
+    row = {
+        "label": "Monthly",
+        "left": limit - used,
+        "total": limit,
+        "cur": "CREDITS",
+    }
+    if reset:
+        row["resets_at"] = _iso_from_epoch(reset)
+    return {"id": "elevenlabs", "status": "ok", "money": [row]}
+
+
 def _kimi_balance(payload):
     """Available balance from a Moonshot balance body.
 
@@ -2138,6 +2175,12 @@ PROVIDERS = {
         "tag": "Balance",
         "code": "deepseek",
         "fetch": fetch_deepseek,
+    },
+    "elevenlabs": {
+        "name": "ElevenLabs",
+        "tag": "Characters",
+        "code": "elevenlabs",
+        "fetch": fetch_elevenlabs,
     },
 }
 

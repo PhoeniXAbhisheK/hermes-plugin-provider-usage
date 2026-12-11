@@ -144,6 +144,7 @@ function moneyFormatter(code) {
 
 export function money(v, cur) {
   const code = String(cur || 'USD').toUpperCase()
+  if (code === 'CREDITS') return Math.round(Number(v)).toLocaleString('en-US')
   const formatter = moneyFormatter(code)
   const amount = Number(v)
   if (formatter === null) return code + ' ' + amount.toFixed(2)
@@ -1351,10 +1352,13 @@ function quotaCell(row, ctx) {
   const levelColor = level === 'attention' ? WARN_COLOR : level === 'watch' ? WATCH_COLOR : undefined
   /* Reset text only when the provider shows one quota: at 2 or 3 columns the
    * row has no room for it, so the window keeps label and value only. */
+  const creditUnit = String(row.cur || '').toUpperCase() === 'CREDITS' ? ' credits' : ''
+  const moneyTotal = Number(row.total) > 0 ? '/ ' + money(row.total, row.cur) + creditUnit : ''
+  const moneyReset = ctx.columns === 1 && row.resets_at ? resetText(row.resets_at, ctx.resetAbsolute) : ''
   const extra = isMoney
-    ? Number(row.total) > 0 ? '/ ' + money(row.total, row.cur) : ''
+    ? [moneyTotal, moneyReset].filter(Boolean).join(' \u00b7 ')
     : ctx.columns === 1 ? resetText(row.resets_at, ctx.resetAbsolute) : ''
-  const title = isMoney ? '' : resetTitle(row.resets_at)
+  const title = isMoney ? (row.resets_at ? resetTitle(row.resets_at) : '') : resetTitle(row.resets_at)
   const dot = ctx.barHere && row.key === ctx.barKey
   const hasWidth = row.used_pct !== null && row.used_pct !== undefined
   const ellipsis = {

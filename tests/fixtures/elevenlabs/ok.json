@@ -1,0 +1,8 @@
+{
+  "tier": "creator",
+  "status": "active",
+  "character_count": 12345,
+  "character_limit": 100000,
+  "billing_period": "monthly_period",
+  "next_character_count_reset_unix": 1800000000
+}

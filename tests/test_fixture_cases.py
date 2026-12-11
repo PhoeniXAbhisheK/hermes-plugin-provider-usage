@@ -76,6 +76,10 @@ CASES = {
         ("ok.json", "http", "ok"),
         ("error_500.json", "http", "error"),
     ],
+    "elevenlabs": [
+        ("ok.json", "http", "ok"),
+        ("skip_no_key.json", "no_key", "skip"),
+    ],
     "deepseek": [
         ("ok.json", "http", "ok"),
         ("ok_multi_currency.json", "http", "ok"),
