@@ -43,6 +43,13 @@ function barValue(barModel, p, mode, choice) {
   return barModel([provider], [provider.id], null, mode, null, choice).entries[0].value
 }
 
+test('CREDITS amounts are whole numbers with a thousands separator', async () => {
+  const { money } = await loadPlugin()
+  assert.equal(money(2374, 'CREDITS'), '2,374')
+  assert.equal(money(2374.4, 'CREDITS'), '2,374')
+  assert.equal(money(65000, 'CREDITS'), '65,000')
+})
+
 test('money follows the row currency and the en-US locale', async () => {
   const { money } = await loadPlugin()
   assert.equal(money(9.02, 'USD'), '$9.02')

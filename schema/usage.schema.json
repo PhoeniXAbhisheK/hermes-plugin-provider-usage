@@ -173,6 +173,10 @@
           "minimum": 0,
           "description": "Projected seconds to exhaustion, when history supports it."
         },
+        "resets_at": {
+          "type": ["string", "null"],
+          "description": "Reset time of a period-based balance (for example a monthly credit allowance), ISO-8601 UTC."
+        },
         "key": {
           "type": "string"
         },
