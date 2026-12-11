@@ -43,6 +43,7 @@ SENTINEL = {
     "anthropic": "SENTINEL-ANTHROPIC-OAUTH-TOKEN",
     "copilot": "SENTINEL-COPILOT-TOKEN",
     "deepseek": "SENTINEL-DEEPSEEK-KEY",
+    "elevenlabs": "SENTINEL-ELEVENLABS-KEY",
     "kimi": "SENTINEL-KIMI-KEY",
     "zai": "SENTINEL-ZAI-KEY",
     "minimax_cn": "SENTINEL-MINIMAX-CN-KEY",
@@ -57,6 +58,7 @@ CREDENTIAL_HOSTS = {
     "anthropic": {"api.anthropic.com"},
     "copilot": {"api.github.com"},
     "deepseek": {"api.deepseek.com"},
+    "elevenlabs": {"api.elevenlabs.io"},
     "kimi": {"api.kimi.com", "api.moonshot.ai", "api.moonshot.cn"},
     "zai": {"api.z.ai"},
     # Each MiniMax key probes its own region first and the other one second.
@@ -74,10 +76,14 @@ CREDENTIAL_HOSTS = {
     },
 }
 
+# Providers whose key travels in their own header instead of Authorization.
+CREDENTIAL_HEADERS = {"elevenlabs": "xi-api-key"}
+
 SECRET_BY_NAME = {
     "OPENCODE_GO_API_KEY": SENTINEL["opencode"],
     "OPENROUTER_API_KEY": SENTINEL["openrouter"],
     "DEEPSEEK_API_KEY": SENTINEL["deepseek"],
+    "ELEVENLABS_API_KEY": SENTINEL["elevenlabs"],
     "KIMI_API_KEY": SENTINEL["kimi"],
     "ZAI_API_KEY": SENTINEL["zai"],
     "GLM_API_KEY": None,
@@ -109,6 +115,7 @@ FIXTURE_PATHS = {
     "codex_usage": "openai-codex/ok.json",
     "copilot_user": "copilot/ok_limited.json",
     "deepseek_balance": "deepseek/ok.json",
+    "elevenlabs_subscription": "elevenlabs/ok.json",
     "kimi_usages": "kimi-coding/ok.json",
     "minimax_remains": "minimax/ok.json",
     "opencode_go_usage": "opencode-go/ok.json",
@@ -300,6 +307,10 @@ class PrivacyHarness(unittest.TestCase):
                 "https://api.anthropic.com/api/oauth/profile": (200, {}),
                 "https://api.github.com/copilot_internal/user": (200, fixture("copilot_user")),
                 "https://api.deepseek.com/user/balance": (200, fixture("deepseek_balance")),
+                "https://api.elevenlabs.io/v1/user/subscription": (
+                    200,
+                    fixture("elevenlabs_subscription"),
+                ),
                 "https://api.kimi.com/coding/v1/usages": (200, fixture("kimi_usages")),
                 "https://api.z.ai/api/monitor/usage/quota/limit": (200, fixture("zai_limits")),
                 "https://api.minimaxi.com/v1/token_plan/remains": (200, fixture("minimax_remains")),
@@ -402,7 +413,8 @@ class CredentialRoutingTest(PrivacyHarness):
             self.assertNotEqual(hits, [], "%s was never sent" % label)
             for host, header in hits:
                 self.assertIn(host, CREDENTIAL_HOSTS[label], "%s sent to %s" % (label, host))
-                self.assertEqual(header, "authorization", "%s in %s header" % (label, header))
+                expected = CREDENTIAL_HEADERS.get(label, "authorization")
+                self.assertEqual(header, expected, "%s in %s header" % (label, header))
 
         # Second pass: the Codex store also carries an OPENAI_API_KEY entry.
         # That credential belongs to no request this plugin makes, so it must

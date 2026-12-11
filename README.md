@@ -4,7 +4,7 @@
 
 Per-provider quota and balance readout in the Hermes desktop status bar:
 **OpenCode** (Go plan), **OpenAI Codex**, **OpenRouter**, plus **Anthropic**,
-**Nous**, **Z.AI**, **Kimi**, **MiniMax**, and **DeepSeek** when configured.
+**Nous**, **Z.AI**, **Kimi**, **MiniMax**, **DeepSeek** and **ElevenLabs** when configured.
 
 Providers appear only when their credentials are usable; unconfigured
 providers are omitted from the panel entirely.
@@ -70,6 +70,7 @@ providers are omitted from the panel entirely.
 | Kimi | `KIMI_API_KEY` or `MOONSHOT_API_KEY` | `https://api.kimi.com/coding/v1/usages` (the booster balance is an indicative row and never flags or alerts; falls back to the Moonshot balance at `https://api.moonshot.ai/v1/users/me/balance`, then `https://api.moonshot.cn/v1/users/me/balance`) |
 | MiniMax | `MINIMAX_CN_API_KEY` (mainland) or `MINIMAX_API_KEY` (global); the CN key is tried first and both are probed when both are set, since M Plan subscription keys are region-bound | `https://api.minimaxi.com/v1/token_plan/remains` then `https://www.minimax.cn/v1/token_plan/remains` for mainland, `https://api.minimax.io/v1/token_plan/remains` then `https://www.minimax.io/v1/token_plan/remains` for global |
 | DeepSeek | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/user/balance` |
+| ElevenLabs | `ELEVENLABS_API_KEY` (a read of the subscription summary; shows characters used this billing period as a percent of the plan allowance) | `https://api.elevenlabs.io/v1/user/subscription` |
 
 [Claude Subscription DirectSDK]: https://github.com/NousResearch/hermes-official-plugins/tree/main/claude-subscription-directsdk
 

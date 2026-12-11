@@ -3,6 +3,14 @@
 Notable changes to the Provider Usage plugin. Versions follow the tags in this
 repository; the date is the release date.
 
+## Unreleased
+
+Providers and backend:
+
+- [behaviour] ElevenLabs: the characters used in the current billing period, as a
+  percent of the plan allowance, read from `GET /v1/user/subscription` with
+  `ELEVENLABS_API_KEY`. Hidden when the key is unset or rejected.
+
 ## 0.4.4 (2026-12-01)
 
 Panel:
