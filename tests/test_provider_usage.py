@@ -796,6 +796,73 @@ class AnthropicFetcherTest(unittest.TestCase):
         self.assertEqual(hdr["Authorization"], "Bearer test-token")
         self.assertEqual(hdr["anthropic-beta"], "oauth-2025-04-20")
 
+    def test_extra_429_holds_across_collections(self):
+        # A rate-limited extra is held under its own id: the second
+        # collection does not call it again, and the primary keeps fetching.
+        self._no_hermes()
+        self._write_creds({"claudeAiOauth": {"accessToken": "primary-token"}})
+        conf = self.home / "work"
+        conf.mkdir()
+        (conf / ".credentials.json").write_text(
+            json.dumps({"claudeAiOauth": {"accessToken": "work-token"}})
+        )
+        calls = []
+
+        def by_token(url, headers, **kw):
+            calls.append(headers["Authorization"])
+            if headers["Authorization"] == "Bearer work-token":
+                raise API._RateLimited(API.time.time() + 900)
+            return self.LIVE_BODY
+
+        API._http_json = by_token
+        API.FETCH_ORDER = ("anthropic",)
+        self.addCleanup(API._holds.pop, "anthropic:work", None)
+        self.addCleanup(API._holds.pop, "anthropic", None)
+        self.addCleanup(API._last_good.pop, "anthropic:work", None)
+        self.addCleanup(API._last_good.pop, "anthropic", None)
+        with mock.patch.object(API, "_secret", lambda *n: "work=" + str(conf)):
+            first = API._collect()["providers"]
+            second = API._collect()["providers"]
+        self.assertEqual(calls.count("Bearer work-token"), 1)
+        self.assertEqual(calls.count("Bearer primary-token"), 2)
+        ids = [p["id"] for p in second]
+        self.assertIn("anthropic", ids)
+        self.assertIn("anthropic:work", ids)
+        self.assertEqual(next(p for p in first if p["id"] == "anthropic:work")["status"], "error")
+
+    def test_slow_extra_does_not_blank_primary(self):
+        # One account running past its budget times out on its own row; the
+        # other account still reports.
+        self._no_hermes()
+        self._write_creds({"claudeAiOauth": {"accessToken": "primary-token"}})
+        conf = self.home / "work"
+        conf.mkdir()
+        (conf / ".credentials.json").write_text(
+            json.dumps({"claudeAiOauth": {"accessToken": "work-token"}})
+        )
+
+        def by_token(url, headers, **kw):
+            if headers["Authorization"] == "Bearer work-token":
+                time.sleep(0.6)
+            return self.LIVE_BODY
+
+        API._http_json = by_token
+        API.FETCH_ORDER = ("anthropic",)
+        self.addCleanup(API._holds.pop, "anthropic:work", None)
+        self.addCleanup(API._holds.pop, "anthropic", None)
+        self.addCleanup(API._last_good.pop, "anthropic:work", None)
+        self.addCleanup(API._last_good.pop, "anthropic", None)
+        budget = API.PROVIDER_BUDGET_S
+        API.PROVIDER_BUDGET_S = 0.2
+        try:
+            with mock.patch.object(API, "_secret", lambda *n: "work=" + str(conf)):
+                providers = API._collect()["providers"]
+        finally:
+            API.PROVIDER_BUDGET_S = budget
+        by_id = {p["id"]: p for p in providers}
+        self.assertEqual(by_id["anthropic"]["status"], "ok")
+        self.assertEqual(by_id["anthropic:work"]["status"], "error")
+
 
 class EnvEncodingTest(unittest.TestCase):
     """GBK/cp936 Windows: any read without an explicit encoding raised

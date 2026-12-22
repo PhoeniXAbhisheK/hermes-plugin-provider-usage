@@ -234,6 +234,12 @@ def _won(family, url):
 def _run_fetcher(pid, provider_deadline):
     """Run one fetcher inside its own budget. Runs in a copied context."""
     _deadline.set(provider_deadline)
+    if pid.startswith("anthropic:"):
+        slug = pid.split(":", 1)[1]
+        for s, conf_dir in _anthropic_profile_rows():
+            if s == slug:
+                return _anthropic_extra(slug, conf_dir)
+        raise _Skip(pid)
     return FETCHERS[pid]()
 
 
@@ -1090,16 +1096,19 @@ def _oauth_token_usable(entry):
     return token
 
 
-def _claude_code_oauth_token():
-    """Claude Code OAuth access token from ~/.claude/.credentials.json.
+def _claude_code_oauth_token(path=None):
+    """Claude Code OAuth access token from a credentials file.
 
     The file is written by ``claude login``: claudeAiOauth.accessToken is the
-    token the Claude Code client itself sends to api.anthropic.com. Returns
-    None when the file is missing, malformed, expired, or carries no token;
-    the token is never logged, echoed, or stored.
+    token the Claude Code client itself sends to api.anthropic.com. ``path``
+    defaults to ~/.claude/.credentials.json; extra pinned accounts pass their
+    own file. Returns None when the file is missing, malformed, expired, or
+    carries no token; the token is never logged, echoed, or stored.
     """
+    if path is None:
+        path = HOME / ".claude" / ".credentials.json"
     try:
-        d = json.loads(_read_text(HOME / ".claude" / ".credentials.json"))
+        d = json.loads(_read_text(path))
     except (OSError, ValueError):
         return None
     return _oauth_token_usable(d.get("claudeAiOauth"))
@@ -1166,10 +1175,16 @@ def _plan_tag_for(plan):
     )
 
 
-def _claude_json_plan():
-    """Plan fields from Claude Code's local oauthAccount, or None."""
+def _claude_json_plan(path=None):
+    """Plan fields from Claude Code's local oauthAccount, or None.
+
+    ``path`` defaults to ~/.claude.json; extra pinned accounts pass the
+    .claude.json of their own config dir when one exists.
+    """
+    if path is None:
+        path = HOME / ".claude.json"
     try:
-        d = json.loads(_read_text(HOME / ".claude.json"))
+        d = json.loads(_read_text(path))
     except (OSError, ValueError):
         return None
     account = d.get("oauthAccount") if isinstance(d, dict) else None
@@ -1338,8 +1353,8 @@ def _anthropic_helper():
     return None
 
 
-def fetch_anthropic():
-    """Anthropic quota windows: DirectSDK, Hermes sign-in, then the token on disk.
+def _anthropic_primary():
+    """The primary Anthropic account: DirectSDK, Hermes sign-in, then disk token.
 
     A helper payload does not carry the per-model limits[] rows. Read them
     separately at a throttled pace, or use the raw body when a helper snapshot
@@ -1378,6 +1393,10 @@ def fetch_anthropic():
         return payload
     _merge_anthropic_limit_rows(payload, _anthropic_limits_cached())
     return payload
+
+
+def fetch_anthropic():
+    return _anthropic_primary()
 
 
 def _merge_anthropic_limit_rows(payload, rows):
@@ -1475,12 +1494,8 @@ def _anthropic_limit_rows(limits):
     return rows
 
 
-def _anthropic_direct():
-    """One direct Anthropic read with the Claude Code OAuth token."""
-    token = _anthropic_oauth_token()
-    if not token:
-        raise _Skip("anthropic")
-    d = _anthropic_request(token)
+def _anthropic_usage_windows(d):
+    """Window rows from one OAuth usage body, or _Skip when there are none."""
     limit_rows = _anthropic_limit_rows(d.get("limits"))
     used_limits = set()
     windows = []
@@ -1516,7 +1531,76 @@ def _anthropic_direct():
             windows.append(row)
     if not windows:
         raise _Skip("anthropic")
-    return {"id": "anthropic", "status": "ok", "windows": windows}
+    return windows
+
+
+def _anthropic_direct():
+    """One direct Anthropic read with the Claude Code OAuth token."""
+    token = _anthropic_oauth_token()
+    if not token:
+        raise _Skip("anthropic")
+    d = _anthropic_request(token)
+    return {"id": "anthropic", "status": "ok", "windows": _anthropic_usage_windows(d)}
+
+
+def _anthropic_profile_slug(text):
+    """A profile slug: lower-case, runs of anything else become one "-"."""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+
+
+def _anthropic_profile_rows():
+    """Parse ANTHROPIC_CLAUDE_PROFILES into (slug, config_dir) rows.
+
+    Entries are ``slug=dir`` separated by ``;``; each dir is a
+    CLAUDE_CONFIG_DIR-style directory holding .credentials.json. Duplicate
+    slugs: first wins. An entry whose dir holds no credentials is skipped, so
+    it emits no row.
+    """
+    raw = _secret("ANTHROPIC_CLAUDE_PROFILES") or ""
+    rows = []
+    seen = set()
+    log = logging.getLogger(__name__)
+    for entry in raw.split(";"):
+        entry = entry.strip()
+        if not entry or "=" not in entry:
+            continue
+        slug_text, _, source = entry.partition("=")
+        slug = _anthropic_profile_slug(slug_text)
+        source = source.strip()
+        if not slug or not source:
+            continue
+        if slug in seen:
+            log.debug("anthropic profile %r is a duplicate slug; dropped", slug)
+            continue
+        seen.add(slug)
+        path = Path(source).expanduser()
+        if path.is_dir() and (path / ".credentials.json").is_file():
+            rows.append((slug, path))
+    return rows
+
+
+def _anthropic_extra(slug, conf_dir):
+    """One extra pinned Claude account as its own provider row.
+
+    The row carries its own id ``anthropic:<slug>``, name, and code so pins,
+    holds, and history key it independently of the primary account. A missing
+    token is a skip; a 429 is raised as _RateLimited for the caller to hold
+    under the extra's own id.
+    """
+    token = _claude_code_oauth_token(conf_dir / ".credentials.json")
+    if not token:
+        raise _Skip("anthropic:" + slug)
+    d = _anthropic_request(token)
+    windows = _anthropic_usage_windows(d)
+    plan = _claude_json_plan(conf_dir / ".claude.json")
+    return {
+        "id": "anthropic:" + slug,
+        "name": "Anthropic (" + slug + ")",
+        "tag": _plan_tag_for(plan) if plan is not None else "Subscription",
+        "code": slug,
+        "status": "ok",
+        "windows": windows,
+    }
 
 
 def _nous_credit_rows(info):
@@ -2619,10 +2703,14 @@ def _collect(deadline=None):
     now = time.time()
     deadline = time.monotonic() + DEADLINE_S if deadline is None else deadline
     run = _collection.get(None)
-    held = {pid: until for pid, until in _holds.items() if pid in FETCH_ORDER and until > now}
+    held = {
+        pid: until
+        for pid, until in _holds.items()
+        if (pid in FETCH_ORDER or pid.startswith("anthropic:")) and until > now
+    }
     to_fetch = []
     blocked = []
-    for pid in FETCH_ORDER:
+    for pid in list(FETCH_ORDER) + ["anthropic:" + slug for slug, _ in _anthropic_profile_rows()]:
         if pid in held:
             continue
         event = _inflight.get(pid)
@@ -2702,16 +2790,18 @@ def _collect(deadline=None):
                 "status": "error",
                 "error": "rate limited until %s" % time.strftime("%H:%M", time.localtime(until)),
             }
-
     providers = []
-    for pid in FETCH_ORDER:
+    for pid in list(FETCH_ORDER) + [
+        rid for rid in results if rid.startswith("anthropic:") and rid not in FETCH_ORDER
+    ]:
         p = results.get(pid)
         if p is None:
             continue
-        meta = PROVIDER_META[pid]
-        p.setdefault("name", meta["name"])
-        p.setdefault("tag", meta["tag"])
-        p.setdefault("code", meta["code"])
+        meta = PROVIDER_META.get(pid)
+        if meta is not None:
+            p.setdefault("name", meta["name"])
+            p.setdefault("tag", meta["tag"])
+            p.setdefault("code", meta["code"])
         _assign_keys(p)
         if p.get("status") == "ok" and not p.get("stale"):
             _decorate(pid, p, now)

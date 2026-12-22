@@ -75,6 +75,19 @@ providers are omitted from the panel entirely.
 
 OpenCode Zen (the metered API) is not tracked yet; this card covers the Go subscription.
 
+## Multiple Claude subscriptions
+
+You can pin more than one Claude subscription. Set `ANTHROPIC_CLAUDE_PROFILES`
+as a semicolon-separated list of `slug=dir` pairs, where each `dir` is a
+`CLAUDE_CONFIG_DIR`-style directory holding that account's
+`.credentials.json` (for example a second Claude Code profile's config dir).
+
+Each extra profile appears as its own row, `Anthropic (slug)`, and pins
+independently of the default Anthropic card, with its own rate-limit holds and
+history. The variable is read through Hermes' secret scope, so one profile
+cannot see another's accounts. Tokens are read-only and never logged; see
+Privacy below.
+
 ## Privacy
 
 - **Read-only credentials.** The plugin writes nothing back to any credential
